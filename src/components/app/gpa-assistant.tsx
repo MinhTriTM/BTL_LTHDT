@@ -23,14 +23,30 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getGpaSuggestion } from "@/lib/actions";
 import type { GpaCalculationAssistantOutput } from "@/ai/flows/gpa-calculation-assistant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 
+// Client-side mirror of the server rules (the server re-validates): a
+// comma-separated list of letter/numeric grades, at most 200 characters.
+const GRADE_TOKEN = String.raw`(?:[A-Fa-f][+-]?|\d{1,2}(?:\.\d{1,2})?)`;
+const GRADES_PATTERN = new RegExp(
+  String.raw`^\s*${GRADE_TOKEN}(?:\s*[,;]\s*${GRADE_TOKEN}|\s+${GRADE_TOKEN})*\s*$`
+);
+
 const formSchema = z.object({
-  grades: z.string().min(1, "Please enter at least one grade."),
+  grades: z
+    .string()
+    .min(1, "Please enter at least one grade.")
+    .max(200, "Grades must be at most 200 characters.")
+    .regex(
+      GRADES_PATTERN,
+      "Enter a comma-separated list of grades (e.g. A, B+, C-)."
+    ),
+  accessToken: z.string().min(1, "Please enter the access code."),
 });
 
 export function GpaAssistant() {
@@ -43,13 +59,17 @@ export function GpaAssistant() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       grades: "",
+      accessToken: "",
     },
   });
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     startTransition(async () => {
       setResult(null);
-      const { output, error } = await getGpaSuggestion({ grades: values.grades });
+      const { output, error } = await getGpaSuggestion({
+        grades: values.grades,
+        accessToken: values.accessToken,
+      });
       if (error) {
         toast({
           variant: "destructive",
@@ -61,14 +81,14 @@ export function GpaAssistant() {
       setResult(output);
     });
   }
-  
+
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       form.reset();
       setResult(null);
     }
     setIsOpen(open);
-  }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
@@ -82,7 +102,8 @@ export function GpaAssistant() {
         <DialogHeader>
           <DialogTitle className="font-headline">GPA Calculation Assistant</DialogTitle>
           <DialogDescription>
-            Enter comma-separated grades (e.g., A, B+, C-) to get an AI-suggested GPA range.
+            Enter comma-separated grades (e.g., A, B+, C-) and the access code
+            to get an AI-suggested GPA range.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -94,7 +115,29 @@ export function GpaAssistant() {
                 <FormItem>
                   <FormLabel>Grades</FormLabel>
                   <FormControl>
-                    <Textarea placeholder="A+, B, C-, B+" {...field} />
+                    <Textarea
+                      placeholder="A+, B, C-, B+"
+                      maxLength={200}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="accessToken"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Access code</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Access code"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
